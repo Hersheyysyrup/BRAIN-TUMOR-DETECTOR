@@ -27,3 +27,39 @@ def prepare_image(image):
         image = Image.open(image)
         image = image.convert("RGB").resize((IMG_SIZE, IMG_SIZE), Image.BILINEAR)
     return to_model_input(image)[None, ...]
+
+def predict(model, class_names, image):
+    """Return a dict with the predicted label prob and confidence"""
+    probs = model.predict(prepare_image(image), verbose = 0)[0]
+    k = int (np.argmax(probs))
+    return{
+        "label": class_names[k],
+        "confidence": float(probs[k]),
+        "uncertain": bool(probs[k] < CONFIDENCE_THRESHOLD),
+        "probabilities": {c: float(p) for c, p in zip(class_names, probs)}
+    
+    }
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("image", help = "path to an MRI image (jpg or png)")
+    p.add_argument("--model", default = str(DEFAULT_MODEL))
+    args = p.parse_args()
+
+    if not Path(args.image).is_file():
+        raise SystemExit (f"Image not found: {args.image}")
+
+    model, class_names = load_trained_model(args.model)
+    result = predict(model, class_names, args.image)
+
+    print(f"\nPrediction: {result['label']}  ({result['confidence']:.1%} confidence)")
+    if result["uncertain"]:
+        print(f"Low confidence (under {CONFIDENCE_THRESHOLD:.0%}), so treat this result as uncertain.")
+    print("\nAll classes:")
+    for name, prob in sorted(result["probabilities"].items(), key=lambda kv: -kv[1]):
+        print(f"  {name:<12} {prob:6.1%}  {'#' * int(prob * 30)}")
+    print("\nEducational project only. Not a medical diagnosis.")
+
+
+if __name__ == "__main__":
+    main()
