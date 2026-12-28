@@ -31,7 +31,7 @@ def make_gradcam_heatmap(model, img_array, class_idx = None):
     conv_model = Model(base.inputs, [base.get_layer(LAST_CONV).output, base.output])
 
     x = tf.convert_to_tensor(img_array)
-    with tf.gradienttape() as tape:
+    with tf.GradientTape() as tape:
         conv_out , h = conv_model(x, training = False)
         for layer in head_layers:
             h = layer(h, training = False)
@@ -99,7 +99,7 @@ def save_grid(model, class_names, per_class = 2):
             pil_img , heatmap, idx, probs = explain(model, class_names, path)
             axes[r,c].imshow(overlay(heatmap, pil_img))
             axes[r,c].set_title(f"true: {cls}\npred: {class_names[idx]} ({probs[idx]:.0%})",
-                                fontsize = 9, colour = "green" if 
+                                fontsize = 9, color = "green" if 
                                 class_names[idx] == cls else "firebrick")
             axes[r,c].axis("off")
         fig.suptitle("Grad-CAM on test images (red = regions that drove the prediction)")

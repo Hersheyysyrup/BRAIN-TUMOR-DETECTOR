@@ -54,7 +54,7 @@ def main(args):
           f"test: {len(test_gen.paths)}")
 
     weights = None if args.weights == "none" else args.weights
-    model, base = build_model(len(class_names), weights = weights)
+    model, base = build_model(len(class_names), weights=weights, head=args.head)
 
     class_weight = get_class_weights(train_gen) if args.class_weights else None
     if class_weight:
@@ -72,7 +72,7 @@ def main(args):
                    , class_weight = class_weight).history
 
 ### this part covers to fine tune block 5
-    unfrozen = unfreeze_block(base)
+    unfrozen = unfreeze_block(base, blocks=tuple(args.unfreeze.split(",")))
     print(f"\n=== Phase 2: fine-tuning {len(unfrozen)} VGG16 layers ({ft_epochs} epochs) ===")
     compile_model(model, FINE_TUNE_LR)  # must recompile after changing trainable layers
     h2 = model.fit(train_gen, validation_data=val_gen, epochs=ft_epochs,
@@ -96,4 +96,6 @@ if __name__ == "__main__":
     p.add_argument("--class-weights", action="store_true")
     p.add_argument("--weights", default="imagenet", choices=["imagenet", "none"],
                    help="'none' skips the ImageNet download (testing only)")
+    p.add_argument("--head", default="flatten", choices=["flatten", "gap"])
+    p.add_argument("--unfreeze", default="block5", help="e.g. block4,block5")
     main(p.parse_args())

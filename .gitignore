@@ -1,8 +1,19 @@
+
 __pycache__/
 *.pyc
 venv/
 dataset/
+
+# Trained models and checkpoints (large files)
 models/checkpoints/
 *.keras
+*.h5
+
 results/
+results_baseline/
+
 .vscode/
+tempCodeRunnerFile.py
+
+Thumbs.db
+.DS_Store
