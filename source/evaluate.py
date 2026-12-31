@@ -11,6 +11,19 @@ from keras.models import load_model
 from config import METRICS_DIR, MODELS_DIR, PLOTS_DIR, make_dirs
 from preprocess import load_image, make_generators
 
+
+def predict_probs(model, gen, tta=False):
+    if not tta:
+        return model.predict(gen, verbose=1)
+    out = []
+    for i in range(len(gen)):
+        X, _ = gen[i]
+        p = model.predict(X, verbose=0)
+        p_flip = model.predict(X[:, :, ::-1, :], verbose=0)
+        out.append((p + p_flip) / 2)
+    return np.concatenate(out)
+
+
 def plot_confusion_matrix(cm, class_names, out, show=False):
     cm_norm = cm /cm.sum(axis =1, keepdims = True)
     fig, axes = plt.subplots(1,2, figsize = (13, 5.5))
@@ -66,7 +79,7 @@ def main(args):
     _,_, test_gen, gen_classes = make_generators()
     assert gen_classes == class_names, "Class order differs from the one save at training time."
 
-    probs = model.predict(test_gen, verbose =1 )
+    probs = predict_probs(model, test_gen, args.tta)
     y_pred = probs.argmax(axis =1 )
     y_true = test_gen.y ### this lines up with the predictions as text_gen is unshuffled
 
@@ -83,7 +96,7 @@ def main(args):
     print(cm)
 
     (METRICS_DIR / "classification_report.txt").write_text(report_txt)
-    (METRICS_DIR / "text_metrics.json").write_text(json.dumps({
+    (METRICS_DIR / "test_metrics.json").write_text(json.dumps({
         "model": str(args.model),
         "test_images" : int(len(y_true)),
         "accuracy": accuracy,
@@ -101,4 +114,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--model", default=str(MODELS_DIR / "brain_tumor_vgg16.keras"))
     p.add_argument("--show", action="store_true")
+    p.add_argument("--tta", action="store_true")
     main(p.parse_args())
