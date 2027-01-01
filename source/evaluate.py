@@ -1,7 +1,10 @@
 """To evaluate the trained model on a new test set"""
-
+import csv
+import shutil
 import argparse
 import json
+
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -10,6 +13,52 @@ from keras.models import load_model
 
 from config import METRICS_DIR, MODELS_DIR, PLOTS_DIR, make_dirs
 from preprocess import load_image, make_generators
+
+def export_misclassified(paths, y_true, y_pred, probs,
+                         class_names, output_dir):
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    wrong = np.where(y_true != y_pred)[0]
+    false_negatives = 0
+
+    with open(output_dir / "misclassified.csv",
+              "w", newline="") as f:
+
+        writer = csv.writer(f)
+        writer.writerow([
+            "image_path",
+            "actual_class",
+            "predicted_class",
+            "confidence"
+        ])
+
+        for idx in wrong:
+            actual = class_names[y_true[idx]]
+            predicted = class_names[y_pred[idx]]
+            confidence = float(probs[idx, y_pred[idx]])
+
+            writer.writerow([
+                str(paths[idx]),
+                actual,
+                predicted,
+                confidence
+            ])
+
+            folder = output_dir / f"{actual}_as_{predicted}"
+            folder.mkdir(exist_ok=True)
+
+            src = Path(paths[idx])
+            dst = folder / f"{idx}_{src.name}"
+
+            shutil.copy2(src, dst)
+
+            if actual != "notumor" and predicted == "notumor":
+                false_negatives += 1
+
+    print(f"\nTotal misclassified images: {len(wrong)}")
+    print(f"Tumor images predicted as no tumor: {false_negatives}")
+    print(f"Misclassified images saved to: {output_dir}")
 
 
 def predict_probs(model, gen, tta=False):
@@ -82,6 +131,9 @@ def main(args):
     probs = predict_probs(model, test_gen, args.tta)
     y_pred = probs.argmax(axis =1 )
     y_true = test_gen.y ### this lines up with the predictions as text_gen is unshuffled
+    tag = "_tta" if args.tta else ""
+    np.save(METRICS_DIR / f"test_probs{tag}.npy", probs)
+    np.save(METRICS_DIR / "test_labels.npy", y_true)
 
     accuracy = float((y_pred == y_true).mean())
     report_txt = classification_report(y_true, y_pred, target_names = class_names, digits = 4
@@ -108,6 +160,14 @@ def main(args):
     plot_confusion_matrix(cm, class_names, PLOTS_DIR/"confusion_matrix.png", args.show)
     plot_misclassified(test_gen.paths, y_true, y_pred, probs, class_names,
                        PLOTS_DIR / "misclassified.png", show=args.show)
+    export_misclassified(
+    test_gen.paths,
+    y_true,
+    y_pred,
+    probs,
+    class_names,
+    PLOTS_DIR / "misclassified"
+)
     print(f"\nSaved results to {METRICS_DIR} and {PLOTS_DIR}")
 
 if __name__ == "__main__":
